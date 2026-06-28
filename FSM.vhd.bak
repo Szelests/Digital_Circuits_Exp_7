@@ -1,0 +1,134 @@
+library IEEE;
+use IEEE.STD_LOGIC_1164.ALL;
+
+entity Detetor_seq is
+    Port (
+        clock   : in  STD_LOGIC;                      -- Clock nativo de 50 MHz do kit
+        rst     : in  STD_LOGIC;                      -- Botão de Reset (Assíncrono)
+        seq_in  : in  STD_LOGIC;                      -- Chave de Entrada Síncrona
+        res_out : out STD_LOGIC_VECTOR (6 downto 0);  -- Display de Resultado
+        est_out : out STD_LOGIC_VECTOR (6 downto 0)   -- Display de Estado Atual
+    );
+end Detetor_seq;
+
+architecture Behavioral of Detetor_seq is
+
+    -- Sinais internos para o Divisor de Clock
+    -- 50.000.000 de pulsos equivalem a 1 segundo. Dividindo por 2, temos o meio ciclo.
+    signal contador  : integer range 0 to 24999999 := 0;
+    signal clk_1Hz   : STD_LOGIC := '0';
+
+    -- Declaração dos Estados da FSM
+    type state_type is (S0, S1, S2, S3, S4, S5, S6);
+    signal estado_atual, proximo_estado : state_type;
+
+begin
+
+    -- =========================================================================
+    -- 1. DIVISOR DE CLOCK (50 MHz -> 1 Hz)
+    -- =========================================================================
+    process(clock)
+    begin
+        if rising_edge(clock) then
+            if contador = 24999999 then
+                contador <= 0;
+                clk_1Hz <= not clk_1Hz; -- Inverte o sinal a cada 0.5s (período total = 1s)
+            else
+                contador <= contador + 1;
+            end if;
+        end if;
+    end process;
+
+
+    -- =========================================================================
+    -- 2. MEMÓRIA DE ESTADO (Síncrono a 1 Hz, Reset Assíncrono)
+    -- =========================================================================
+    process(clk_1Hz, rst)
+    begin
+        -- Se o botão for pressionado, o sistema zera imediatamente
+        if rst = '1' then  
+            estado_atual <= S0;
+        -- Caso contrário, as transições ocorrem a cada 1 segundo
+        elsif rising_edge(clk_1Hz) then 
+            estado_atual <= proximo_estado;
+        end if;
+    end process;
+
+
+    -- =========================================================================
+    -- 3. LÓGICA DE TRANSIÇÃO (Combinacional)
+    -- Lógica para a sequência alvo: 0 1 0 0 1 0
+    -- =========================================================================
+    process(estado_atual, seq_in)
+    begin
+        -- Estado padrão para evitar latches indesejados
+        proximo_estado <= estado_atual; 
+
+        case estado_atual is
+            when S0 =>
+                if seq_in = '0' then proximo_estado <= S1;
+                else proximo_estado <= S0;
+                end if;
+
+            when S1 => -- Acertou '0'
+                if seq_in = '1' then proximo_estado <= S2;
+                else proximo_estado <= S1; -- Errou com '0', mas '0' é o início da seq
+                end if;
+
+            when S2 => -- Acertou '01'
+                if seq_in = '0' then proximo_estado <= S3;
+                else proximo_estado <= S0; 
+                end if;
+
+            when S3 => -- Acertou '010'
+                if seq_in = '0' then proximo_estado <= S4;
+                else proximo_estado <= S2; -- Errou com '1' (0101). Final "01" volta ao S2
+                end if;
+
+            when S4 => -- Acertou '0100'
+                if seq_in = '1' then proximo_estado <= S5;
+                else proximo_estado <= S1; -- Errou com '0' (01000). Final "0" volta ao S1
+                end if;
+
+            when S5 => -- Acertou '01001'
+                if seq_in = '0' then proximo_estado <= S6;
+                else proximo_estado <= S0;
+                end if;
+
+            when S6 => -- Sucesso (Sistema Travado)
+                proximo_estado <= S6; -- Ignora seq_in, a única saída é via 'rst'
+
+        end case;
+    end process;
+
+
+    -- =========================================================================
+    -- 4. DECODIFICADORES PARA OS DISPLAYS 7-SEG (Ânodo Comum - Ativo em 0)
+    -- =========================================================================
+    
+    -- Display de Estado Atual (Mostra números de 0 a 6)
+    process(estado_atual)
+    begin
+        case estado_atual is
+            when S0 => est_out <= "1000000"; -- Mostra '0'
+            when S1 => est_out <= "1111001"; -- Mostra '1'
+            when S2 => est_out <= "0100100"; -- Mostra '2'
+            when S3 => est_out <= "0110000"; -- Mostra '3'
+            when S4 => est_out <= "0011001"; -- Mostra '4'
+            when S5 => est_out <= "0010010"; -- Mostra '5'
+            when S6 => est_out <= "0000010"; -- Mostra '6'
+            when others => est_out <= "1111111"; -- Apagado
+        end case;
+    end process;
+
+    -- Display de Resultado (Mostra '1' ao finalizar, '0' no resto do tempo)
+    process(estado_atual)
+    begin
+        if estado_atual = S6 then
+            res_out <= "1111001"; -- Mostra '1'
+        else
+            res_out <= "1000000"; -- Mostra '0'
+        end if;
+    end process;
+
+end Behavioral;
