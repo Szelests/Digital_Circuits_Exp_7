@@ -144,22 +144,4 @@ FSM retorna para: S0  ← sem sobreposição aproveitável
 | S6 | 1 | S6 | **1** |
 
 ---
-
-## 🗂️ Estrutura do Projeto
-
-```
-lab7-fsm/
-├── src/
-│   ├── debounce.vhd        # Filtro anti-repique (20 ms @ 50 MHz)
-│   ├── edge_detector.vhd   # Gerador de pulso único por clique
-│   └── fsm_detector.vhd    # Máquina de estados principal
-├── sim/
-│   └── tb_fsm.vhd          # Testbench de simulação
-├── constraints/
-│   └── pinos.qsf           # Mapeamento de pinos (Quartus)
-└── README.md
-```
-
----
-
 *Disciplina: Circuitos Digitais — UTFPR*
