@@ -1,74 +1,165 @@
-Laboratório 7 - Detector de Sequências em VHDL
+# 🔵 Detector de Sequências em VHDL
+### Laboratório 7 — Circuitos Digitais · UTFPR
 
-Este projeto implementa uma Máquina de Estados Finita (FSM) em VHDL para detectar uma sequência síncrona específica de 6 bits (010010). O projeto foi desenvolvido para a disciplina de Circuitos Digitais (UTFPR) e testado em uma placa FPGA Altera/Intel, utilizando displays de 7 segmentos para interface visual e botões com tratamento de repique (debounce).
-🎯 Objetivo
+Implementação de uma **Máquina de Estados Finita (FSM)** em VHDL que detecta a sequência síncrona `010010`, derivada dos Registros de Aluno da equipe. O projeto foi desenvolvido e testado em uma placa FPGA Altera/Intel com displays de 7 segmentos e tratamento de repique (*debounce*) em hardware.
 
-Projetar um sistema síncrono que detecte uma sequência programada derivada dos Registros de Aluno (RAs) da equipe. O sistema exibe o estado atual e aciona um display de resultado ("1") quando a sequência é concluída, travando o circuito até que um reset assíncrono seja acionado.
-🧮 Cálculo da Sequência da Equipe
+---
 
-A sequência de 6 bits foi calculada concatenando o último e o primeiro dígito não nulos dos RAs da equipe:
+## 🎯 Objetivo
 
-    RA 1: Final 9 (1001) / Início 2 (0010) -> 1001 0010
+Projetar um sistema síncrono capaz de detectar uma sequência programada de 6 bits. Ao completar a sequência, o sistema exibe o resultado `1` no display de saída e trava o circuito até que um *reset* assíncrono seja acionado.
 
-    RA 2: Final 1 (0001) / Início 2 (0010) -> 0001 0010
+---
 
-    Alvo (Últimos 6 bits): Ambas as concatenações resultam em 010010.
+## 🧮 Cálculo da Sequência
 
-🛠️ Arquitetura de Hardware e I/O
+A sequência foi derivada concatenando o **último** e o **primeiro dígito não nulo** dos RAs da equipe:
 
-O projeto resolve problemas mecânicos físicos (bouncing) e sincronização, estruturando-se em três blocos principais:
+| Membro | RA      | Último dígito | Primeiro dígito | Concatenação |
+|--------|---------|---------------|-----------------|--------------|
+| 1      | ...9    | 9 → `1001`    | 2 → `0010`      | `1001 0010`  |
+| 2      | ...1    | 1 → `0001`    | 2 → `0010`      | `0001 0010`  |
 
-    Filtro Debounce: Garante que os contatos metálicos dos botões estabilizem (delay de 20ms baseado em um clock de 50 MHz) antes de validar o sinal.
+> **Alvo (últimos 6 bits):** ambas as concatenações resultam em **`010010`**
 
-    Detector de Borda (Edge Detector): Converte o pressionar do botão em um único pulso de 1 ciclo de clock, permitindo que a FSM avance exatamente um estado por clique.
+---
 
-    FSM (Máquina de Estados): Controla a lógica de transição e os decodificadores para displays de Cátodo Comum.
+## 🛠️ Arquitetura do Sistema
 
-Mapeamento de Pinos
+O projeto é composto por três blocos funcionais encadeados:
 
-    clock: Clock nativo de 50 MHz do kit.
+```
+btn_0 / btn_1
+      │
+      ▼
+┌─────────────┐     ┌──────────────────┐     ┌─────────────┐
+│   Debounce  │────▶│  Edge Detector   │────▶│     FSM     │────▶ est_out [6:0]
+│  (20ms/50MHz)│     │ (1 pulso/clique) │     │             │────▶ res_out [6:0]
+└─────────────┘     └──────────────────┘     └─────────────┘
+                                                      ▲
+                                               clock (50 MHz)
+                                               rst (assíncrono)
+```
 
-    rst: Botão de Reset (Assíncrono, Ativo em 0).
+| Bloco | Função |
+|-------|--------|
+| **Filtro Debounce** | Aguarda 20 ms de estabilidade antes de validar o sinal do botão (baseado no clock de 50 MHz) |
+| **Edge Detector** | Converte o nível estável do botão em um único pulso de 1 ciclo de clock, avançando a FSM exatamente uma vez por pressionamento |
+| **FSM** | Controla a lógica de transição de estados e os decodificadores para os displays de cátodo comum |
 
-    btn_0: Botão de pressão para inserir o bit 0.
+---
 
-    btn_1: Botão de pressão para inserir o bit 1.
+## 📌 Mapeamento de Pinos
 
-    sw_sel: Chave seletora de módulo (preparada para múltiplos RAs).
+| Sinal | Direção | Descrição |
+|-------|---------|-----------|
+| `clock` | Entrada | Clock nativo de 50 MHz do kit |
+| `rst` | Entrada | Reset assíncrono, ativo em nível baixo (`0`) |
+| `btn_0` | Entrada | Botão para inserir o bit `0` |
+| `btn_1` | Entrada | Botão para inserir o bit `1` |
+| `sw_sel` | Entrada | Chave seletora de módulo (preparada para múltiplos RAs) |
+| `est_out[6:0]` | Saída | Display de 7 segmentos — estado atual (S0 a S6) |
+| `res_out[6:0]` | Saída | Display de 7 segmentos — resultado (`0` ou `1`) |
 
-    est_out [6:0]: Display de 7 segmentos mostrando o Estado Atual (0 a 6).
+---
 
-    res_out [6:0]: Display de 7 segmentos mostrando o Resultado (0 ou 1).
+## 🚦 Operação
 
-🚦 Como Operar o Sistema (Condição de Sucesso)
+Ao ligar a placa ou pressionar `rst`, a FSM inicializa no **Estado S0**.
 
-Ao ligar a placa ou pressionar rst, a FSM inicia no Estado 0 (S0).
-Para encerrar a sequência com sucesso, você deve inserir os botões na ordem exata do alvo 010010. Cada acerto avança a FSM em um nível:
+Para detectar a sequência com sucesso, pressione os botões na ordem exata:
 
-    Aperte btn_0 -> Avança para S1
+```
+S0 ──[btn_0]──▶ S1 ──[btn_1]──▶ S2 ──[btn_0]──▶ S3 ──[btn_0]──▶ S4 ──[btn_1]──▶ S5 ──[btn_0]──▶ S6 ✓
+```
 
-    Aperte btn_1 -> Avança para S2
+| Passo | Botão   | Estado resultante |
+|-------|---------|-------------------|
+| 1     | `btn_0` | S1                |
+| 2     | `btn_1` | S2                |
+| 3     | `btn_0` | S3                |
+| 4     | `btn_0` | S4                |
+| 5     | `btn_1` | S5                |
+| 6     | `btn_0` | **S6 — Sucesso**  |
 
-    Aperte btn_0 -> Avança para S3
+**Ao atingir S6:**
+- `res_out` muda de `0` para `1`
+- O circuito entra em **modo travado** — novos cliques são ignorados
+- Para reiniciar, pressione `rst`
 
-    Aperte btn_0 -> Avança para S4
+---
 
-    Aperte btn_1 -> Avança para S5
+## ⚠️ Lógica de Sobreposição (*Overlap*)
 
-    Aperte btn_0 -> Avança para S6 (Sucesso)
+Ao errar um bit, a FSM **não retorna cegamente ao S0**. Ela analisa se o final da sequência incorreta serve como início válido de uma nova tentativa — comportamento chamado de **detecção com sobreposição**.
 
-O que acontece ao finalizar:
-Ao atingir o estado S6, o display de Resultado (res_out) muda de 0 para 1. A máquina entra em estado de travamento (Lock). Qualquer novo clique nos botões de entrada será ignorado. Para reiniciar o processo, é obrigatório pressionar o botão rst.
-⚠️ O que Acontece se Eu Errar? (Lógica de Sobreposição)
+### Exemplos
 
-O detector de sequência foi projetado com análise de sobreposição (overlap). Isso significa que, ao errar um bit, a máquina não zera cegamente para o S0. Ela avalia se o final da sequência errada que você digitou serve como o início de uma nova tentativa válida.
+**Erro em S3** — você digitou `010`, o próximo correto seria `0`, mas você pressiona `1`:
 
-Exemplos de correção automática de rota:
+```
+Sequência lida:  0 1 0 1
+                       ↑ erro
+Sufixo válido:     0 1  →  início de "01..."
+FSM retrocede para: S2
+```
 
-    Erro no Estado 3 (S3): Você já digitou 010. O próximo bit correto seria 0. Se você apertar o botão errado (1), sua sequência lida se torna 0101. A sequência inteira está errada, mas os últimos dois bits (01) formam o início perfeito de uma nova tentativa. Portanto, a FSM não volta para zero, ela retrocede para o S2 (o estado que representa ter "01" acumulado).
+**Erro em S4** — você digitou `0100`, o próximo correto seria `1`, mas você pressiona `0`:
 
-    Erro no Estado 4 (S4):
-    Você já digitou 0100. O próximo correto seria 1. Se apertar 0, a sequência lida vira 01000. O último bit (0) serve como o primeiro passo da nossa sequência alvo. Assim, a FSM retorna ao S1.
+```
+Sequência lida:  0 1 0 0 0
+                         ↑ erro
+Sufixo válido:         0  →  primeiro passo válido
+FSM retrocede para: S1
+```
 
-    Erros Críticos:
-    Se você estiver no S2 (tem "01") e apertar 1, a string fica 011. Nenhuma parte do final de "011" se encaixa no início do nosso alvo 010010. Neste caso específico, sem sobreposição aproveitável, a FSM zera e retorna ao S0.
+**Erro crítico em S2** — você digitou `01`, o próximo correto seria `0`, mas você pressiona `1`:
+
+```
+Sequência lida:  0 1 1
+                     ↑ erro
+Nenhum sufixo de "011" é prefixo de "010010"
+FSM retorna para: S0  ← sem sobreposição aproveitável
+```
+
+---
+
+## 📊 Tabela de Transições
+
+| Estado Atual | Entrada | Próximo Estado | Saída (`res_out`) |
+|:------------:|:-------:|:--------------:|:-----------------:|
+| S0 | 0 | S1 | 0 |
+| S0 | 1 | S0 | 0 |
+| S1 | 0 | S1 | 0 |
+| S1 | 1 | S2 | 0 |
+| S2 | 0 | S3 | 0 |
+| S2 | 1 | S0 | 0 |
+| S3 | 0 | S4 | 0 |
+| S3 | 1 | S2 | 0 |
+| S4 | 0 | S1 | 0 |
+| S4 | 1 | S5 | 0 |
+| S5 | 0 | S6 | 0 |
+| S5 | 1 | S0 | 0 |
+| S6 | 0 | S6 | **1** |
+| S6 | 1 | S6 | **1** |
+
+---
+
+## 🗂️ Estrutura do Projeto
+
+```
+lab7-fsm/
+├── src/
+│   ├── debounce.vhd        # Filtro anti-repique (20 ms @ 50 MHz)
+│   ├── edge_detector.vhd   # Gerador de pulso único por clique
+│   └── fsm_detector.vhd    # Máquina de estados principal
+├── sim/
+│   └── tb_fsm.vhd          # Testbench de simulação
+├── constraints/
+│   └── pinos.qsf           # Mapeamento de pinos (Quartus)
+└── README.md
+```
+
+---
+
+*Disciplina: Circuitos Digitais — UTFPR*
